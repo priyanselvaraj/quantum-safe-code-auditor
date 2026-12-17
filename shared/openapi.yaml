@@ -1,0 +1,443 @@
+openapi: 3.0.3
+info:
+  title: Quantum-Safe Code Auditor API
+  version: 0.1.0
+  description: >
+    Shared contract between the qsaudit Rust CLI, Spring Boot API, and LLM Analysis Service
+    for detecting quantum-vulnerable cryptography and orchestrating NIST PQC migrations.
+servers:
+  - url: http://localhost:8080
+    description: Local Spring Boot API
+paths:
+  /api/v1/projects:
+    get:
+      summary: List audited projects
+      responses:
+        "200":
+          description: List of projects
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProjectResponse"
+    post:
+      summary: Register or update a project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProjectRequest"
+      responses:
+        "201":
+          description: Created project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectResponse"
+
+  /api/v1/scans:
+    post:
+      summary: Submit a scan report from the qsaudit CLI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitScanRequest"
+      responses:
+        "201":
+          description: Persisted scan report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanResponse"
+
+  /api/v1/scans/{scanId}:
+    get:
+      summary: Get scan summary by ID
+      parameters:
+        - name: scanId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Scan summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanResponse"
+
+  /api/v1/scans/{scanId}/findings:
+    get:
+      summary: List findings for a scan
+      parameters:
+        - name: scanId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Scan findings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FindingResponse"
+
+  /api/v1/findings/{findingId}/status:
+    patch:
+      summary: Update finding triage status
+      parameters:
+        - name: findingId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateFindingStatusRequest"
+      responses:
+        "200":
+          description: Updated finding
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FindingResponse"
+
+  /api/v1/findings/{findingId}/analyze:
+    post:
+      summary: Run AI-powered vulnerability & migration analysis for a finding
+      parameters:
+        - name: findingId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeFindingRequest"
+      responses:
+        "200":
+          description: AI analysis result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiAnalysisResponse"
+
+  /api/v1/projects/{projectSlug}/compliance:
+    get:
+      summary: Get quantum-readiness compliance posture for a project
+      parameters:
+        - name: projectSlug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Compliance snapshots over time
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ComplianceSnapshotResponse"
+
+  /api/v1/pqc-mappings:
+    get:
+      summary: List NIST PQC algorithm migration mappings
+      responses:
+        "200":
+          description: PQC mappings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PqcMappingResponse"
+
+components:
+  schemas:
+    Severity:
+      type: string
+      enum: [CRITICAL, HIGH, MEDIUM, LOW]
+
+    FindingStatus:
+      type: string
+      enum: [OPEN, IN_PROGRESS, MITIGATED, FALSE_POSITIVE, ACCEPTED_RISK]
+
+    CreateProjectRequest:
+      type: object
+      required: [slug, name]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        repositoryUrl:
+          type: string
+        defaultBranch:
+          type: string
+          default: main
+
+    ProjectResponse:
+      type: object
+      required: [id, slug, name, defaultBranch, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        name:
+          type: string
+        repositoryUrl:
+          type: string
+          nullable: true
+        defaultBranch:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    FindingInput:
+      type: object
+      required:
+        [ruleId, algorithm, category, severity, confidence, filePath, startLine, endLine, codeSnippet, astNodeKind, suggestedReplacement]
+      properties:
+        ruleId:
+          type: string
+        algorithm:
+          type: string
+        category:
+          type: string
+        severity:
+          $ref: "#/components/schemas/Severity"
+        confidence:
+          type: number
+          format: double
+        filePath:
+          type: string
+        startLine:
+          type: integer
+        endLine:
+          type: integer
+        codeSnippet:
+          type: string
+        astNodeKind:
+          type: string
+        suggestedReplacement:
+          type: string
+        nistStandard:
+          type: string
+        rustCrateSuggestion:
+          type: string
+
+    SubmitScanRequest:
+      type: object
+      required: [projectSlug, targetPath, scannerVersion, filesScanned, durationMs, findings]
+      properties:
+        projectSlug:
+          type: string
+        projectName:
+          type: string
+        targetPath:
+          type: string
+        commitSha:
+          type: string
+        branch:
+          type: string
+        scannerVersion:
+          type: string
+        filesScanned:
+          type: integer
+        durationMs:
+          type: integer
+          format: int64
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/FindingInput"
+
+    ScanResponse:
+      type: object
+      required: [id, projectId, projectSlug, status, filesScanned, totalFindings, quantumReadinessScore, completedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        projectId:
+          type: integer
+          format: int64
+        projectSlug:
+          type: string
+        commitSha:
+          type: string
+          nullable: true
+        branch:
+          type: string
+          nullable: true
+        scannerVersion:
+          type: string
+        status:
+          type: string
+        filesScanned:
+          type: integer
+        totalFindings:
+          type: integer
+        criticalCount:
+          type: integer
+        highCount:
+          type: integer
+        mediumCount:
+          type: integer
+        lowCount:
+          type: integer
+        quantumReadinessScore:
+          type: number
+          format: double
+        durationMs:
+          type: integer
+          format: int64
+        completedAt:
+          type: string
+          format: date-time
+
+    FindingResponse:
+      type: object
+      required: [id, scanId, ruleId, algorithm, category, severity, confidence, filePath, startLine, endLine, codeSnippet, suggestedReplacement, status]
+      properties:
+        id:
+          type: integer
+          format: int64
+        scanId:
+          type: integer
+          format: int64
+        ruleId:
+          type: string
+        algorithm:
+          type: string
+        category:
+          type: string
+        severity:
+          $ref: "#/components/schemas/Severity"
+        confidence:
+          type: number
+          format: double
+        filePath:
+          type: string
+        startLine:
+          type: integer
+        endLine:
+          type: integer
+        codeSnippet:
+          type: string
+        astNodeKind:
+          type: string
+        suggestedReplacement:
+          type: string
+        nistStandard:
+          type: string
+          nullable: true
+        status:
+          $ref: "#/components/schemas/FindingStatus"
+
+    UpdateFindingStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/FindingStatus"
+
+    AnalyzeFindingRequest:
+      type: object
+      properties:
+        surroundingContext:
+          type: string
+        question:
+          type: string
+          example: Is ML-KEM-768 appropriate here?
+
+    AiAnalysisResponse:
+      type: object
+      required: [findingId, modelName, isFalsePositive, riskExplanation, migrationGuidance, recommendedPqcVariant]
+      properties:
+        findingId:
+          type: integer
+          format: int64
+        modelName:
+          type: string
+        isFalsePositive:
+          type: boolean
+        falsePositiveReason:
+          type: string
+          nullable: true
+        riskExplanation:
+          type: string
+        migrationGuidance:
+          type: string
+        recommendedPqcVariant:
+          type: string
+        suggestedPatch:
+          type: string
+          nullable: true
+
+    ComplianceSnapshotResponse:
+      type: object
+      required: [scanId, quantumReadinessScore, openFindings, resolvedFindings, falsePositives, snapshotAt]
+      properties:
+        scanId:
+          type: integer
+          format: int64
+        quantumReadinessScore:
+          type: number
+          format: double
+        openFindings:
+          type: integer
+        resolvedFindings:
+          type: integer
+        falsePositives:
+          type: integer
+        snapshotAt:
+          type: string
+          format: date-time
+
+    PqcMappingResponse:
+      type: object
+      required: [id, vulnerableAlgorithm, algorithmFamily, severity, nistPqcStandard, recommendedReplacement]
+      properties:
+        id:
+          type: integer
+          format: int64
+        vulnerableAlgorithm:
+          type: string
+        algorithmFamily:
+          type: string
+        quantumThreat:
+          type: string
+        severity:
+          $ref: "#/components/schemas/Severity"
+        nistPqcStandard:
+          type: string
+        recommendedReplacement:
+          type: string
+        rustCrateSuggestion:
+          type: string
+        migrationNotes:
+          type: string

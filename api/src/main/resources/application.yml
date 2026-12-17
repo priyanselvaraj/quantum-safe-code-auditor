@@ -1,0 +1,25 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: qsaudit-api
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/qsaudit?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${DB_USER:qsaudit}
+    password: ${DB_PASSWORD:qsaudit}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+  flyway:
+    enabled: true
+    locations: ${FLYWAY_LOCATIONS:filesystem:../db/migrations}
+
+qsaudit:
+  llm:
+    base-url: ${LLM_SERVICE_URL:http://127.0.0.1:8000}

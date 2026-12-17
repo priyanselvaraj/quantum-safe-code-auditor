@@ -1,0 +1,57 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: qsaudit-mysql
+    environment:
+      MYSQL_DATABASE: qsaudit
+      MYSQL_USER: qsaudit
+      MYSQL_PASSWORD: qsaudit
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    volumes:
+      - qsaudit_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  llm:
+    image: python:3.12-slim
+    container_name: qsaudit-llm
+    working_dir: /app
+    volumes:
+      - ./llm:/app
+    command: sh -c "pip install --no-cache-dir -r requirements.txt && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-auto}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+    ports:
+      - "8000:8000"
+
+  api:
+    image: maven:3.9-eclipse-temurin-21
+    container_name: qsaudit-api
+    working_dir: /workspace/api
+    volumes:
+      - .:/workspace
+    command: mvn spring-boot:run
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/qsaudit?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USER: qsaudit
+      DB_PASSWORD: qsaudit
+      FLYWAY_LOCATIONS: filesystem:/workspace/db/migrations
+      LLM_SERVICE_URL: http://llm:8000
+    ports:
+      - "8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      llm:
+        condition: service_started
+
+volumes:
+  qsaudit_mysql_data:
