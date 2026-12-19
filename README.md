@@ -11,14 +11,17 @@ A modular monorepo for scanning **Rust** codebases for quantum-vulnerable crypto
 | [`cli/`](./cli) | Rust, `tree-sitter-rust`, `clap`, `ureq` | Fast AST scanner (ignoring comments & strings), `Cargo.toml` dependency audit, `table` / `json` / `sarif` output |
 | [`api/`](./api) | Java 21, Spring Boot 3.4, Spring Data JPA, Flyway, MySQL | Project & scan persistence, NIST PQC mapping catalog, compliance scoring, LLM orchestration |
 | [`llm/`](./llm) | Python 3.12, FastAPI, Pydantic, `httpx` | Context-aware risk explanation, false-positive detection, PQC variant & patch recommendations |
-| [`shared/`](./shared) | OpenAPI 3.0 ([`openapi.yaml`](./shared/openapi.yaml)) | Shared REST contracts across CLI, API, and LLM service |
+| [`web/`](./web) | TypeScript, React 18, Vite | Interactive PQC posture dashboard, finding triage, compliance trends, and AI migration drawer |
+| [`shared/`](./shared) | OpenAPI 3.0 ([`openapi.yaml`](./shared/openapi.yaml)) | Shared REST contracts across CLI, API, Web UI, and LLM service |
 | [`db/`](./db) | MySQL 8+, Flyway SQL migrations | Relational schema ([`V1__init_schema.sql`](./db/migrations/V1__init_schema.sql)) & NIST PQC seeds ([`V2__seed_pqc_mappings.sql`](./db/migrations/V2__seed_pqc_mappings.sql)) |
 
 ```text
 qsaudit/
+├── .github/workflows/   # GitHub Actions CI + SARIF security upload
 ├── cli/                 # Rust CLI scanner + tests/fixtures/vulnerable_crypto.rs
 ├── api/                 # Spring Boot 3.4 Maven API + H2 integration tests
 ├── llm/                 # Python FastAPI LLM analysis service + pytest suite
+├── web/                 # TypeScript React dashboard (Vite)
 ├── shared/              # OpenAPI 3.0 contract (openapi.yaml)
 ├── db/                  # Flyway MySQL migrations & NIST PQC seed data
 └── docker-compose.yml   # MySQL 8.4 + FastAPI LLM + Spring Boot API stack
@@ -82,7 +85,15 @@ cd api
 mvn spring-boot:run
 ```
 
-#### 4. Run the Rust CLI (`cli/`)
+#### 4. Start the TypeScript Web Dashboard (`web/`)
+```powershell
+cd web
+npm install
+npm run dev
+```
+Open `http://127.0.0.1:5173` in your browser (proxied to `http://127.0.0.1:8080/api`).
+
+#### 5. Run the Rust CLI (`cli/`)
 ```bash
 cd cli
 cargo test

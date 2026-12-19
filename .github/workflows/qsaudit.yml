@@ -1,0 +1,75 @@
+name: Quantum-Safe Code Auditor CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  rust-cli-and-sarif:
+    name: Rust CLI Tests & SARIF Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run CLI unit tests
+        working-directory: cli
+        run: cargo test
+      - name: Run qsaudit SARIF scan on sample fixtures
+        working-directory: cli
+        run: cargo run -- scan ./tests/fixtures --format sarif --output ../qsaudit.sarif
+      - name: Upload SARIF report to GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: qsaudit.sarif
+
+  spring-boot-api:
+    name: Spring Boot API Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Run Maven tests
+        working-directory: api
+        run: mvn -B test
+
+  llm-service:
+    name: FastAPI LLM Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies & run pytest
+        working-directory: llm
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pytest -v
+
+  web-dashboard:
+    name: TypeScript Dashboard Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install & build TypeScript dashboard
+        working-directory: web
+        run: |
+          npm install
+          npm run build

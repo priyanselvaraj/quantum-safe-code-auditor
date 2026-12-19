@@ -12,6 +12,10 @@
 /llm/**/__pycache__/
 /llm/.pytest_cache/
 
+# Node / Web
+/web/node_modules/
+/web/dist/
+
 # Environment & OS
 .env
 .DS_Store

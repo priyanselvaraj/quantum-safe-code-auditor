@@ -58,6 +58,11 @@ class AuditControllerIntegrationTest {
                 .andExpect(jsonPath("$.criticalCount").value(1))
                 .andExpect(jsonPath("$.quantumReadinessScore").value(80.0));
 
+        mockMvc.perform(get("/api/v1/projects/demo-rust-app/scans"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].projectSlug").value("demo-rust-app"));
+
         mockMvc.perform(get("/api/v1/scans/1/findings"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))

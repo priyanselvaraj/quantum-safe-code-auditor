@@ -90,4 +90,19 @@ public class LlmClientService {
 
         return llmResult;
     }
+
+    @Transactional(readOnly = true)
+    public AiAnalysisResponse getCachedAnalysis(Long findingId) {
+        AiAnalysisEntity entity = aiAnalysisRepository.findByFindingId(findingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Analysis not found for finding: " + findingId));
+        return new AiAnalysisResponse(
+                findingId,
+                entity.getModelName(),
+                entity.isFalsePositive(),
+                entity.getFalsePositiveReason(),
+                entity.getRiskExplanation(),
+                entity.getMigrationGuidance(),
+                entity.getRecommendedPqcVariant(),
+                entity.getSuggestedPatch());
+    }
 }

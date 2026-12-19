@@ -125,6 +125,21 @@ public class ScanService {
     }
 
     @Transactional(readOnly = true)
+    public List<ScanResponse> listProjectScans(String projectSlug) {
+        ProjectEntity project = projectRepository.findBySlug(projectSlug)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found: " + projectSlug));
+        return scanRepository.findByProjectIdOrderByCompletedAtDesc(project.getId()).stream()
+                .map(scan -> {
+                    double score = complianceSnapshotRepository.findByScanId(scan.getId())
+                            .map(s -> s.getQuantumReadinessScore().doubleValue())
+                            .orElseGet(() -> computeQuantumReadinessScore(
+                                    scan.getCriticalCount(), scan.getHighCount(), scan.getMediumCount(), scan.getLowCount()));
+                    return toScanResponse(scan, score);
+                })
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public ScanResponse getScan(Long scanId) {
         ScanEntity scan = scanRepository.findById(scanId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Scan not found: " + scanId));

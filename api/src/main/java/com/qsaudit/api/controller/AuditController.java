@@ -37,6 +37,11 @@ public class AuditController {
         return scanService.submitScan(req);
     }
 
+    @GetMapping("/projects/{projectSlug}/scans")
+    public List<ScanResponse> listProjectScans(@PathVariable String projectSlug) {
+        return scanService.listProjectScans(projectSlug);
+    }
+
     @GetMapping("/scans/{scanId}")
     public ScanResponse getScan(@PathVariable Long scanId) {
         return scanService.getScan(scanId);
@@ -61,6 +66,11 @@ public class AuditController {
             @RequestBody(required = false) AnalyzeFindingRequest req
     ) {
         return llmClientService.analyzeFinding(findingId, req);
+    }
+
+    @GetMapping("/findings/{findingId}/analysis")
+    public AiAnalysisResponse getAnalysis(@PathVariable Long findingId) {
+        return llmClientService.getCachedAnalysis(findingId);
     }
 
     @GetMapping("/projects/{projectSlug}/compliance")
