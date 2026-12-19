@@ -6,6 +6,8 @@ import com.qsaudit.api.model.TlsSourceType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 
@@ -13,10 +15,10 @@ public final class ApiDtos {
     private ApiDtos() {}
 
     public record CreateProjectRequest(
-            @NotBlank String slug,
-            @NotBlank String name,
-            String repositoryUrl,
-            String defaultBranch
+            @NotBlank @Pattern(regexp = "^[a-zA-Z0-9._-]+$") @Size(max = 120) String slug,
+            @NotBlank @Size(max = 255) String name,
+            @Size(max = 512) String repositoryUrl,
+            @Size(max = 120) String defaultBranch
     ) {}
 
     public record ProjectResponse(
@@ -45,12 +47,12 @@ public final class ApiDtos {
     ) {}
 
     public record SubmitScanRequest(
-            @NotBlank String projectSlug,
-            String projectName,
-            @NotBlank String targetPath,
-            String commitSha,
-            String branch,
-            @NotBlank String scannerVersion,
+            @NotBlank @Pattern(regexp = "^[a-zA-Z0-9._-]+$") @Size(max = 120) String projectSlug,
+            @Size(max = 255) String projectName,
+            @NotBlank @Size(max = 512) String targetPath,
+            @Size(max = 64) String commitSha,
+            @Size(max = 120) String branch,
+            @NotBlank @Size(max = 32) String scannerVersion,
             int filesScanned,
             long durationMs,
             @NotNull @Valid List<FindingInput> findings

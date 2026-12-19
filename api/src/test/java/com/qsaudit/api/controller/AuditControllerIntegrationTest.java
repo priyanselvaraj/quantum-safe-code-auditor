@@ -103,4 +103,22 @@ class AuditControllerIntegrationTest {
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].target").value("Ingress/edge-ingress"));
     }
+
+    @Test
+    void rejectsInvalidProjectSlug() throws Exception {
+        String invalid = """
+                {
+                  "projectSlug": "../bad-slug",
+                  "targetPath": "./src",
+                  "scannerVersion": "0.1.0",
+                  "filesScanned": 0,
+                  "durationMs": 1,
+                  "findings": []
+                }
+                """;
+        mockMvc.perform(post("/api/v1/scans")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalid))
+                .andExpect(status().isBadRequest());
+    }
 }

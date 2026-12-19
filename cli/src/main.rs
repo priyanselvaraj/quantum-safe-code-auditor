@@ -1,14 +1,14 @@
 mod models;
 mod output;
+mod risk;
 mod rules;
 mod scanner;
-mod tls;
 
 use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use serde_json::json;
 
@@ -21,7 +21,7 @@ use crate::scanner::scan_path;
 #[command(
     name = "qsaudit",
     version,
-    about = "Quantum-Safe Code Auditor — detect RSA/ECC/DH usage and map to NIST PQC standards"
+    about = "Quantum-Safe Code Auditor — detect RSA/ECC/DH/weak-hash usage and map to NIST PQC standards"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -54,7 +54,7 @@ enum Commands {
         #[arg(long, default_value = "local-rust-project")]
         project: String,
 
-        /// Optional Spring Boot API base URL (e.g. http://localhost:8080)
+        /// Optional Spring Boot API base URL (e.g. http://127.0.0.1:8080)
         #[arg(long)]
         api_url: Option<String>,
 
@@ -75,7 +75,7 @@ enum Commands {
         #[arg(long)]
         line: usize,
 
-        /// Algorithm label (e.g. RSA, ECDSA, ECDH)
+        /// Algorithm label (e.g. RSA, ECDSA, ECDH, MD5)
         #[arg(long, default_value = "RSA")]
         algorithm: String,
 
@@ -87,38 +87,14 @@ enum Commands {
         #[arg(long, default_value = "http://127.0.0.1:8000")]
         llm_url: String,
     },
+}
 
-    /// Probe a live TLS endpoint via the Spring Boot runtime TLS inspector
-    TlsProbe {
-        /// Hostname or domain to probe (e.g. github.com)
-        host: String,
-
-        /// TCP port (default 443)
-        #[arg(long, default_value_t = 443)]
-        port: u16,
-
-        /// Project slug
-        #[arg(long, default_value = "default")]
-        project: String,
-
-        /// Spring Boot API base URL
-        #[arg(long, default_value = "http://127.0.0.1:8080")]
-        api_url: String,
-    },
-
-    /// Inspect a Kubernetes Ingress / Gateway YAML manifest for TLS & PQC readiness
-    TlsK8s {
-        /// Path to the Kubernetes YAML file
-        file: PathBuf,
-
-        /// Project slug
-        #[arg(long, default_value = "default")]
-        project: String,
-
-        /// Optional Spring Boot API base URL to persist & inspect remotely
-        #[arg(long)]
-        api_url: Option<String>,
-    },
+fn validate_http_url(raw: &str) -> Result<String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+        bail!("URL must start with http:// or https:// (got: {raw})");
+    }
+    Ok(trimmed.to_string())
 }
 
 fn main() -> ExitCode {
@@ -147,6 +123,14 @@ fn run() -> Result<ExitCode> {
             api_url,
             fail_on,
         } => {
+            if project.trim().is_empty() {
+                bail!("--project cannot be empty");
+            }
+            let validated_api = match api_url {
+                Some(url) => Some(validate_http_url(&url)?),
+                None => None,
+            };
+
             let report = scan_path(&path, &project, &project)?;
 
             let rendered = match format {
@@ -163,8 +147,8 @@ fn run() -> Result<ExitCode> {
                 println!("{rendered}");
             }
 
-            if let Some(base_url) = api_url {
-                let endpoint = format!("{}/api/v1/scans", base_url.trim_end_matches('/'));
+            if let Some(base_url) = validated_api {
+                let endpoint = format!("{base_url}/api/v1/scans");
                 let resp = ureq::post(&endpoint)
                     .send_json(serde_json::to_value(&report)?)
                     .with_context(|| format!("Failed to submit scan to {endpoint}"))?;
@@ -186,6 +170,10 @@ fn run() -> Result<ExitCode> {
             question,
             llm_url,
         } => {
+            if line == 0 {
+                bail!("--line must be >= 1");
+            }
+            let base_url = validate_http_url(&llm_url)?;
             let content = fs::read_to_string(&file)
                 .with_context(|| format!("Failed to read {}", file.display()))?;
             let lines: Vec<&str> = content.lines().collect();
@@ -195,7 +183,7 @@ fn run() -> Result<ExitCode> {
             let end = (idx + 6).min(lines.len());
             let context = lines[start..end].join("\n");
 
-            let endpoint = format!("{}/api/v1/analyze", llm_url.trim_end_matches('/'));
+            let endpoint = format!("{base_url}/api/v1/analyze");
             let payload = json!({
                 "ruleId": "QS-CLI-QUERY",
                 "algorithm": algorithm,
@@ -215,47 +203,20 @@ fn run() -> Result<ExitCode> {
             println!("{}", serde_json::to_string_pretty(&body)?);
             Ok(ExitCode::SUCCESS)
         }
-        Commands::TlsProbe {
-            host,
-            port,
-            project,
-            api_url,
-        } => {
-            let endpoint = format!("{}/api/v1/tls/probe", api_url.trim_end_matches('/'));
-            let resp = ureq::post(&endpoint)
-                .send_json(json!({
-                    "host": host,
-                    "port": port,
-                    "projectSlug": project,
-                }))
-                .with_context(|| format!("Failed to probe TLS via {endpoint}"))?;
-            let body: serde_json::Value = resp.into_json()?;
-            println!("{}", serde_json::to_string_pretty(&body)?);
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::TlsK8s {
-            file,
-            project,
-            api_url,
-        } => {
-            let yaml_content = fs::read_to_string(&file)
-                .with_context(|| format!("Failed to read {}", file.display()))?;
-            if let Some(base_url) = api_url {
-                let endpoint = format!("{}/api/v1/tls/inspect-k8s", base_url.trim_end_matches('/'));
-                let resp = ureq::post(&endpoint)
-                    .send_json(json!({
-                        "yamlContent": yaml_content,
-                        "name": file.file_name().and_then(|n| n.to_str()).unwrap_or("ingress.yaml"),
-                        "projectSlug": project,
-                    }))
-                    .with_context(|| format!("Failed to inspect K8s manifest via {endpoint}"))?;
-                let body: serde_json::Value = resp.into_json()?;
-                println!("{}", serde_json::to_string_pretty(&body)?);
-            } else {
-                let findings = tls::inspect_k8s_yaml_local(&yaml_content);
-                println!("{}", serde_json::to_string_pretty(&findings)?);
-            }
-            Ok(ExitCode::SUCCESS)
-        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_http_urls() {
+        assert_eq!(
+            validate_http_url("http://127.0.0.1:8080/").unwrap(),
+            "http://127.0.0.1:8080"
+        );
+        assert!(validate_http_url("ftp://example.com").is_err());
+        assert!(validate_http_url("file:///etc/passwd").is_err());
     }
 }

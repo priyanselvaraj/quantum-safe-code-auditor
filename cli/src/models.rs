@@ -29,6 +29,33 @@ impl Severity {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum QuantumThreatType {
+    ShorAsymmetric,
+    GroverOrWeakHash,
+    BrokenClassicalCipher,
+}
+
+impl QuantumThreatType {
+    pub fn label(&self) -> &'static str {
+        match self {
+            QuantumThreatType::ShorAsymmetric => "Shor's Algorithm (Asymmetric)",
+            QuantumThreatType::GroverOrWeakHash => "Grover's Speedup / Weak Hash",
+            QuantumThreatType::BrokenClassicalCipher => "Broken Classical Cipher / Grover",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum MigrationPriority {
+    P0Immediate,
+    P1High,
+    P2Planned,
+    P3Monitor,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Finding {
@@ -45,6 +72,46 @@ pub struct Finding {
     pub suggested_replacement: String,
     pub nist_standard: String,
     pub rust_crate_suggestion: String,
+    pub quantum_threat: QuantumThreatType,
+    pub hndl_exposed: bool,
+    pub in_test_context: bool,
+    pub hybrid_pqc_detected: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PqcDetection {
+    pub algorithm: String,
+    pub nist_standard: String,
+    pub file_path: String,
+    pub start_line: usize,
+    pub code_snippet: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RiskBreakdownItem {
+    pub rule_id: String,
+    pub algorithm: String,
+    pub quantum_threat: QuantumThreatType,
+    pub hndl_exposed: bool,
+    pub in_test_context: bool,
+    pub penalty: f64,
+    pub priority: MigrationPriority,
+    pub rationale: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RiskAssessment {
+    pub quantum_readiness_score: f64,
+    pub migration_priority: MigrationPriority,
+    pub shor_vulnerable_count: usize,
+    pub grover_or_weak_count: usize,
+    pub hndl_exposed_count: usize,
+    pub pqc_adopted_count: usize,
+    pub methodology_note: String,
+    pub breakdown: Vec<RiskBreakdownItem>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,8 +124,11 @@ pub struct ScanReport {
     pub branch: Option<String>,
     pub scanner_version: String,
     pub files_scanned: usize,
+    pub files_skipped: usize,
     pub duration_ms: u64,
     pub findings: Vec<Finding>,
+    pub pqc_detections: Vec<PqcDetection>,
+    pub risk_assessment: RiskAssessment,
 }
 
 #[derive(Debug, Clone, Serialize)]

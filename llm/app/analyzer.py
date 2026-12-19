@@ -25,6 +25,17 @@ def _deterministic_fallback(req: AnalyzeRequest, reason_prefix: str = "heuristic
     )
 
     algo = req.algorithm.upper()
+    if any(pqc in algo for pqc in ("ML-KEM", "ML-DSA", "SLH-DSA", "KYBER", "DILITHIUM")):
+        return AnalyzeResponse(
+            findingId=req.finding_id,
+            modelName=reason_prefix,
+            isFalsePositive=True,
+            falsePositiveReason="Code already references a NIST-standardized Post-Quantum Cryptography (PQC) algorithm.",
+            riskExplanation=f"{algo} is an approved NIST post-quantum primitive (FIPS 203/204/205), not a classical Shor-vulnerable scheme.",
+            migrationGuidance="No migration away from this PQC primitive is required; verify parameter set strength (e.g., ML-KEM-768, ML-DSA-65) and hybrid KDF correctness.",
+            recommendedPqcVariant=algo,
+            suggestedPatch=None,
+        )
     if algo in {"RSA", "DH", "ECDH", "X25519"}:
         variant = "ML-KEM-768 (FIPS 203) / X25519MLKEM768 hybrid"
         risk = (
@@ -55,6 +66,25 @@ def _deterministic_fallback(req: AnalyzeRequest, reason_prefix: str = "heuristic
             "use pqcrypto_mldsa::mldsa65;\n"
             "let (pk, sk) = mldsa65::keypair();"
         )
+    elif algo in {"MD5", "SHA-1", "SHA1"}:
+        variant = "SHA-256 / SHA-3-256 (FIPS 180-4 / FIPS 202)"
+        risk = (
+            f"{algo} is broken classically by practical collision attacks and loses further preimage margin "
+            "under Grover's algorithm."
+        )
+        guidance = "Replace legacy MD5/SHA-1 hashing with SHA-256, SHA-3-256, or BLAKE3 (`sha2`, `sha3`, `blake3`)."
+        patch = (
+            "// Cargo.toml: sha2 = \"0.10\"\n"
+            "use sha2::{Digest, Sha256};\n"
+            "let digest = Sha256::digest(data);"
+        )
+    elif algo in {"DES", "3DES", "RC4", "DES/RC4"}:
+        variant = "AES-256-GCM / ChaCha20-Poly1305"
+        risk = (
+            f"{algo} is classically broken and provides insufficient key security against Grover's search."
+        )
+        guidance = "Replace legacy symmetric ciphers with 256-bit AEAD (`aes-gcm` or `chacha20poly1305`)."
+        patch = None
     else:
         variant = "ML-KEM-768 / ML-DSA-65"
         risk = f"{algo} may be vulnerable to quantum cryptanalysis depending on usage context."
