@@ -79,4 +79,28 @@ class AuditControllerIntegrationTest {
                 .andExpect(jsonPath("$[0].quantumReadinessScore").value(100.0))
                 .andExpect(jsonPath("$[0].resolvedFindings").value(1));
     }
+
+    @Test
+    void inspectK8sManifestAndListTlsInspections() throws Exception {
+        String payload = """
+                {
+                  "projectSlug": "demo-rust-app",
+                  "name": "edge-ingress",
+                  "yamlContent": "apiVersion: networking.k8s.io/v1\\nkind: Ingress\\nmetadata:\\n  name: edge-ingress\\n  annotations:\\n    nginx.ingress.kubernetes.io/ssl-protocols: TLSv1.3\\n    nginx.ingress.kubernetes.io/ssl-ecdh-curve: X25519MLKEM768\\nspec:\\n  tls:\\n    - hosts: [app.example.com]\\n      secretName: edge-cert\\n"
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/tls/inspect-k8s")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sourceType").value("K8S_MANIFEST"))
+                .andExpect(jsonPath("$.pqcHybridNegotiated").value(true))
+                .andExpect(jsonPath("$.quantumReadinessScore").value(100.0));
+
+        mockMvc.perform(get("/api/v1/tls/inspections").param("projectSlug", "demo-rust-app"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].target").value("Ingress/edge-ingress"));
+    }
 }

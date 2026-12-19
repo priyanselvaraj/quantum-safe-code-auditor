@@ -2,6 +2,7 @@ package com.qsaudit.api.dto;
 
 import com.qsaudit.api.model.FindingStatus;
 import com.qsaudit.api.model.Severity;
+import com.qsaudit.api.model.TlsSourceType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -139,5 +140,47 @@ public final class ApiDtos {
             String recommendedReplacement,
             String rustCrateSuggestion,
             String migrationNotes
+    ) {}
+
+    public record TlsProbeRequest(
+            @NotBlank String host,
+            Integer port,
+            String projectSlug
+    ) {}
+
+    public record K8sTlsInspectRequest(
+            @NotBlank String yamlContent,
+            String name,
+            String projectSlug
+    ) {}
+
+    public record TlsFindingItem(
+            String ruleId,
+            Severity severity,
+            String title,
+            String detail,
+            String recommendation
+    ) {}
+
+    public record TlsInspectionResponse(
+            Long id,
+            String projectSlug,
+            TlsSourceType sourceType,
+            String target,
+            Integer port,
+            String tlsVersion,
+            String cipherSuite,
+            String keyExchange,
+            boolean pqcHybridNegotiated,
+            String certSubject,
+            String certIssuer,
+            String certKeyAlgorithm,
+            Integer certKeyBits,
+            Instant certExpiresAt,
+            Integer daysUntilExpiry,
+            double quantumReadinessScore,
+            Severity riskLevel,
+            List<TlsFindingItem> findings,
+            Instant inspectedAt
     ) {}
 }

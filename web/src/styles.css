@@ -384,3 +384,24 @@ pre {
   background: linear-gradient(180deg, #38bdf8, #6366f1);
   border-radius: 4px 4px 0 0;
 }
+
+.tls-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+@media (max-width: 960px) {
+  .tls-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.k8s-textarea {
+  width: 100%;
+  min-height: 150px;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}

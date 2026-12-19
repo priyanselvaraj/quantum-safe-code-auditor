@@ -7,6 +7,7 @@ import type {
   Project,
   Scan,
   SubmitScanPayload,
+  TlsInspection,
 } from "./types";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -55,4 +56,22 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  probeTlsEndpoint: (host: string, port: number, projectSlug?: string) =>
+    request<TlsInspection>("/api/v1/tls/probe", {
+      method: "POST",
+      body: JSON.stringify({ host, port, projectSlug: projectSlug || "default" }),
+    }),
+  inspectK8sTls: (yamlContent: string, name?: string, projectSlug?: string) =>
+    request<TlsInspection>("/api/v1/tls/inspect-k8s", {
+      method: "POST",
+      body: JSON.stringify({
+        yamlContent,
+        name: name || null,
+        projectSlug: projectSlug || "default",
+      }),
+    }),
+  listTlsInspections: (projectSlug?: string) => {
+    const query = projectSlug ? `?projectSlug=${encodeURIComponent(projectSlug)}` : "";
+    return request<TlsInspection[]>(`/api/v1/tls/inspections${query}`);
+  },
 };

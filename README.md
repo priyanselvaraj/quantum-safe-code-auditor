@@ -144,13 +144,18 @@ Full schema: [`shared/openapi.yaml`](./shared/openapi.yaml)
 ### Spring Boot API (`:8080`)
 - `GET /api/v1/projects` — List registered projects
 - `POST /api/v1/projects` — Create or update a project
+- `GET /api/v1/projects/{projectSlug}/scans` — List scans for a project
 - `POST /api/v1/scans` — Ingest a scan report from `qsaudit` CLI and record a compliance snapshot
 - `GET /api/v1/scans/{scanId}` — Get scan summary and quantum-readiness score
 - `GET /api/v1/scans/{scanId}/findings` — List findings for a scan
 - `PATCH /api/v1/findings/{findingId}/status` — Update finding status (`OPEN`, `IN_PROGRESS`, `MITIGATED`, `FALSE_POSITIVE`, `ACCEPTED_RISK`) and recalculate compliance score
 - `POST /api/v1/findings/{findingId}/analyze` — Run AI analysis via `llm/` and persist result in `ai_analyses`
+- `GET /api/v1/findings/{findingId}/analysis` — Fetch cached AI analysis for a finding
 - `GET /api/v1/projects/{projectSlug}/compliance` — Get quantum-readiness compliance history
 - `GET /api/v1/pqc-mappings` — List seeded NIST PQC migration rules
+- `POST /api/v1/tls/probe` — Probe a live `host:port` TLS handshake, cipher suite, certificate key/expiry, and PQC readiness
+- `POST /api/v1/tls/inspect-k8s` — Inspect a Kubernetes `Ingress` / `Gateway` YAML manifest for weak TLS & missing `X25519MLKEM768`
+- `GET /api/v1/tls/inspections` — List runtime TLS and Kubernetes inspection history
 
 ### LLM Service (`:8000`)
 - `GET /health` — Service health check (`{"status": "ok"}`)

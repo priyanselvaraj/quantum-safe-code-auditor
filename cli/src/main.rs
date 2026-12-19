@@ -2,6 +2,7 @@ mod models;
 mod output;
 mod rules;
 mod scanner;
+mod tls;
 
 use std::fs;
 use std::path::PathBuf;
@@ -83,8 +84,40 @@ enum Commands {
         question: Option<String>,
 
         /// LLM service base URL
-        #[arg(long, default_value = "http://localhost:8000")]
+        #[arg(long, default_value = "http://127.0.0.1:8000")]
         llm_url: String,
+    },
+
+    /// Probe a live TLS endpoint via the Spring Boot runtime TLS inspector
+    TlsProbe {
+        /// Hostname or domain to probe (e.g. github.com)
+        host: String,
+
+        /// TCP port (default 443)
+        #[arg(long, default_value_t = 443)]
+        port: u16,
+
+        /// Project slug
+        #[arg(long, default_value = "default")]
+        project: String,
+
+        /// Spring Boot API base URL
+        #[arg(long, default_value = "http://127.0.0.1:8080")]
+        api_url: String,
+    },
+
+    /// Inspect a Kubernetes Ingress / Gateway YAML manifest for TLS & PQC readiness
+    TlsK8s {
+        /// Path to the Kubernetes YAML file
+        file: PathBuf,
+
+        /// Project slug
+        #[arg(long, default_value = "default")]
+        project: String,
+
+        /// Optional Spring Boot API base URL to persist & inspect remotely
+        #[arg(long)]
+        api_url: Option<String>,
     },
 }
 
@@ -180,6 +213,48 @@ fn run() -> Result<ExitCode> {
                 .with_context(|| format!("Failed to reach LLM service at {endpoint}"))?;
             let body: serde_json::Value = resp.into_json()?;
             println!("{}", serde_json::to_string_pretty(&body)?);
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::TlsProbe {
+            host,
+            port,
+            project,
+            api_url,
+        } => {
+            let endpoint = format!("{}/api/v1/tls/probe", api_url.trim_end_matches('/'));
+            let resp = ureq::post(&endpoint)
+                .send_json(json!({
+                    "host": host,
+                    "port": port,
+                    "projectSlug": project,
+                }))
+                .with_context(|| format!("Failed to probe TLS via {endpoint}"))?;
+            let body: serde_json::Value = resp.into_json()?;
+            println!("{}", serde_json::to_string_pretty(&body)?);
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::TlsK8s {
+            file,
+            project,
+            api_url,
+        } => {
+            let yaml_content = fs::read_to_string(&file)
+                .with_context(|| format!("Failed to read {}", file.display()))?;
+            if let Some(base_url) = api_url {
+                let endpoint = format!("{}/api/v1/tls/inspect-k8s", base_url.trim_end_matches('/'));
+                let resp = ureq::post(&endpoint)
+                    .send_json(json!({
+                        "yamlContent": yaml_content,
+                        "name": file.file_name().and_then(|n| n.to_str()).unwrap_or("ingress.yaml"),
+                        "projectSlug": project,
+                    }))
+                    .with_context(|| format!("Failed to inspect K8s manifest via {endpoint}"))?;
+                let body: serde_json::Value = resp.into_json()?;
+                println!("{}", serde_json::to_string_pretty(&body)?);
+            } else {
+                let findings = tls::inspect_k8s_yaml_local(&yaml_content);
+                println!("{}", serde_json::to_string_pretty(&findings)?);
+            }
             Ok(ExitCode::SUCCESS)
         }
     }

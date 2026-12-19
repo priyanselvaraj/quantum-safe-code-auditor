@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { api } from "./api";
+import { RuntimeTlsTab } from "./RuntimeTlsTab";
 import type {
   AiAnalysis,
   ComplianceSnapshot,
@@ -38,7 +39,7 @@ function scoreColor(score: number): string {
 }
 
 export function App() {
-  const [tab, setTab] = useState<"dashboard" | "mappings">("dashboard");
+  const [tab, setTab] = useState<"dashboard" | "tls" | "mappings">("dashboard");
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedSlug, setSelectedSlug] = useState<string>("");
   const [scans, setScans] = useState<Scan[]>([]);
@@ -356,6 +357,12 @@ export function App() {
           Audit Dashboard
         </button>
         <button
+          className={`tab-btn ${tab === "tls" ? "active" : ""}`}
+          onClick={() => setTab("tls")}
+        >
+          Runtime TLS Inspector
+        </button>
+        <button
           className={`tab-btn ${tab === "mappings" ? "active" : ""}`}
           onClick={() => setTab("mappings")}
         >
@@ -644,6 +651,8 @@ export function App() {
             </aside>
           </section>
         </>
+      ) : tab === "tls" ? (
+        <RuntimeTlsTab projectSlug={selectedSlug || "demo-rust-app"} />
       ) : (
         <section className="card">
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
